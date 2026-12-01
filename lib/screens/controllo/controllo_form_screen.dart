@@ -470,9 +470,19 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
 
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) {
+      // Il campo peso e' in cima al form, lontano dal pulsante: senza avviso
+      // il salvataggio sembrerebbe non fare nulla.
+      if (!PesoArnia.valido(_pesoController.text)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_s.controlloFormErrPesoArnia),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
       return;
     }
-    
+
     setState(() {
       _isLoading = true;
       _errorMessage = '';
@@ -806,6 +816,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                         ],
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         validator: (value) =>
                             PesoArnia.valido(value) ? null : s.controlloFormErrPesoArnia,
                       ),
