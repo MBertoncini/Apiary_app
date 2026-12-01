@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'dart:convert';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../constants/api_constants.dart';
 import '../../utils/validators.dart';
 import '../../utils/telaini_utils.dart';
+import '../../utils/peso_arnia.dart';
 import '../../services/controllo_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../database/database_helper.dart';
@@ -39,7 +41,8 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
   final _noteSciamauturaController = TextEditingController();
   final _noteProblemiController = TextEditingController();
   final _numeroCelleRealiController = TextEditingController();
-  
+  final _pesoController = TextEditingController();
+
   // Valori del form
   DateTime _selectedDate = DateTime.now();
   // stato regina: 'assente' | 'presente' | 'vista'
@@ -183,6 +186,10 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     
     _dataController.text = controllo['data'];
     _noteController.text = controllo['note'] ?? '';
+    _pesoController.text = PesoArnia.perCampo(
+      controllo['peso_kg'],
+      separatore: _s.locale.languageCode == 'it' ? ',' : '.',
+    );
     final presenzaRegina = controllo['presenza_regina'] ?? true;
     final reginaVista = controllo['regina_vista'] ?? false;
     _statoRegina = !presenzaRegina ? 'assente' : (reginaVista ? 'vista' : 'presente');
@@ -489,6 +496,9 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
         'problemi_sanitari': _problemiSanitari,
         'note': _noteController.text,
         'telaini_config': json.encode(_telainiConfig),
+        // Sempre presente: in modifica un campo svuotato deve cancellare il
+        // peso salvato (null), non lasciare quello vecchio.
+        'peso_kg': PesoArnia.parse(_pesoController.text),
       };
       
       // Aggiungi campi opzionali
@@ -780,6 +790,24 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
                             validator: (value) => Validators.required(value),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('controllo_peso_kg'),
+                        controller: _pesoController,
+                        decoration: InputDecoration(
+                          labelText: s.controlloFormLblPesoArnia,
+                          helperText: s.controlloFormHelperPesoArnia,
+                          prefixIcon: const Icon(Icons.scale),
+                          border: const OutlineInputBorder(),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        validator: (value) =>
+                            PesoArnia.valido(value) ? null : s.controlloFormErrPesoArnia,
                       ),
                     ],
                   ),
@@ -1737,6 +1765,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     _noteSciamauturaController.dispose();
     _noteProblemiController.dispose();
     _numeroCelleRealiController.dispose();
+    _pesoController.dispose();
     super.dispose();
   }
 }

@@ -1668,6 +1668,9 @@ abstract class AppStrings {
   String get controlloFormBtnAggiorna;
   String get controlloFormSectionData;
   String get controlloFormLblData;
+  String get controlloFormLblPesoArnia;
+  String get controlloFormHelperPesoArnia;
+  String get controlloFormErrPesoArnia;
   String get controlloFormSectionTelaini;
   String get controlloFormTelainiCovata;
   String get controlloFormTelainiScorte;
