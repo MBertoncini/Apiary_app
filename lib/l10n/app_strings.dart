@@ -1671,6 +1671,9 @@ abstract class AppStrings {
   String get controlloFormLblPesoArnia;
   String get controlloFormHelperPesoArnia;
   String get controlloFormErrPesoArnia;
+  /// Separatore decimale del peso mostrato nei controlli ("," o ".").
+  String get controlloPesoSeparatoreDecimale;
+  String get controlloPesoTooltip;
   String get controlloFormSectionTelaini;
   String get controlloFormTelainiCovata;
   String get controlloFormTelainiScorte;

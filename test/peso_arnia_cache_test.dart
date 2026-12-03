@@ -19,7 +19,7 @@ class _TempPathProvider extends PathProviderPlatform {
 
 /// Controllo come lo restituisce ControlloArniaDetailSerializer dopo la PR
 /// server #7: peso_kg e' una stringa decimale o null.
-Map<String, dynamic> _dettaglio(int id, {Object? peso}) => {
+Map<String, dynamic> _dettaglio(int id, {Object? peso, Object? differenza}) => {
       'id': id,
       'colonia': 110,
       'colonia_id': 110,
@@ -44,7 +44,7 @@ Map<String, dynamic> _dettaglio(int id, {Object? peso}) => {
       'regina_sostituita': 0,
       'telaini_config': null,
       'peso_kg': peso,
-      'peso_differenza_kg': null,
+      'peso_differenza_kg': differenza,
     };
 
 void main() {
@@ -104,16 +104,56 @@ void main() {
     }
   });
 
-  test('aggiornamento dallo schema 7: colonna peso_kg aggiunta, dati intatti',
-      () async {
+  test(
+      'aggiornamento dallo schema 7: colonne peso_kg e peso_differenza_kg '
+      'aggiunte, dati intatti', () async {
     final colonne = await db.getTableColumns(db.tableControlli);
-    expect(colonne, contains('peso_kg'));
-    expect(await (await db.database).getVersion(), 8);
+    expect(colonne, containsAll(['peso_kg', 'peso_differenza_kg']));
+    expect(await (await db.database).getVersion(), 9);
 
     final vecchio = await dao.getById(1);
     expect(vecchio, isNotNull);
     expect(vecchio!['peso_kg'], isNull);
+    expect(vecchio['peso_differenza_kg'], isNull);
     expect(vecchio['telaini_scorte'], 3);
+  });
+
+  test('la differenza del server resta in cache e si visualizza', () async {
+    await dao.syncFromServer([
+      _dettaglio(20, peso: '32.40', differenza: '1.20'),
+      _dettaglio(21, peso: '30.00', differenza: '-2.40'),
+      _dettaglio(22, peso: '31.00', differenza: '0.00'),
+      _dettaglio(23, peso: '29.50'),
+      _dettaglio(24),
+    ]);
+
+    String? testo(Map<String, dynamic>? r) =>
+        PesoArnia.perVisualizzazione(r!['peso_kg'], r['peso_differenza_kg']);
+    expect(testo(await dao.getById(20)), '32,4 kg (+1,2)');
+    expect(testo(await dao.getById(21)), '30 kg (-2,4)');
+    expect(testo(await dao.getById(22)), '31 kg (0)');
+    expect(testo(await dao.getById(23)), '29,5 kg');
+    expect(testo(await dao.getById(24)), isNull);
+  });
+
+  test('modifica offline del peso: la differenza vecchia sparisce', () async {
+    await dao.syncFromServer([_dettaglio(30, peso: '32.40', differenza: '1.20')]);
+
+    // Cambiano solo le note: la differenza resta valida.
+    await dao.update(30, {'note': 'solo note'});
+    expect((await dao.getById(30))!['peso_differenza_kg'], 1.2);
+
+    // Cambia il peso: il server la ricalcolera' alla prossima sync.
+    await dao.update(30, {'peso_kg': PesoArnia.parse('35'), 'data': '2026-11-20'});
+    final riga = (await dao.getById(30))!;
+    expect(riga['peso_kg'], 35.0);
+    expect(riga['peso_differenza_kg'], isNull);
+    expect(PesoArnia.perVisualizzazione(riga['peso_kg'], riga['peso_differenza_kg']),
+        '35 kg');
+
+    // La risposta del server la riporta.
+    await dao.syncFromServer([_dettaglio(30, peso: '35.00', differenza: '3.80')]);
+    expect((await dao.getById(30))!['peso_differenza_kg'], 3.8);
   });
 
   test('il peso del server (stringa decimale) torna come numero', () async {

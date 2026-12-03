@@ -28,6 +28,7 @@ import '../../database/dao/colonia_dao.dart';
 import '../colonia/colonia_detail_screen.dart';
 import '../colonia/colonia_form_screen.dart';
 import '../varroa/varroa_screen.dart';
+import '../../utils/peso_arnia.dart';
 
 class ArniaDetailScreen extends StatefulWidget {
   final int arniaId;
@@ -989,6 +990,11 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
                       return _buildCaricaControlliVecchi();
                     }
                     final controllo = _controlli[index];
+                    final peso = PesoArnia.perVisualizzazione(
+                      controllo['peso_kg'],
+                      controllo['peso_differenza_kg'],
+                      separatore: s.controlloPesoSeparatoreDecimale,
+                    );
                     return Card(
                       margin: const EdgeInsets.only(bottom: 16),
                       child: Padding(
@@ -1060,6 +1066,15 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
                                   Icons.grid_view,
                                   Colors.blue,
                                 ),
+                                if (peso != null)
+                                  Tooltip(
+                                    message: s.controlloPesoTooltip,
+                                    child: _buildControlloTag(
+                                      peso,
+                                      Icons.scale,
+                                      Colors.brown,
+                                    ),
+                                  ),
                                 _buildControlloTagQueen(
                                   controllo['presenza_regina'] == true
                                       ? s.arniaDetailReginaPresente
