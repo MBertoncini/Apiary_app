@@ -1604,6 +1604,9 @@ class StringsIt extends AppStrings {
   @override String get controlloFormBtnAggiorna => 'AGGIORNA';
   @override String get controlloFormSectionData => 'Data Controllo';
   @override String get controlloFormLblData => 'Data';
+  @override String get controlloFormLblPesoArnia => 'Peso arnia (kg)';
+  @override String get controlloFormHelperPesoArnia => 'Facoltativo';
+  @override String get controlloFormErrPesoArnia => 'Inserisci un peso da 0 a 9999,99 kg';
   @override String get controlloFormSectionTelaini => 'Configurazione Telaini';
   @override String get controlloFormTelainiCovata => 'Covata';
   @override String get controlloFormTelainiScorte => 'Scorte';

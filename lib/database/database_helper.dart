@@ -10,7 +10,7 @@ class DatabaseHelper {
 
   static Database? _database;
   final String _databaseName = "apiario_manager.db";
-  final int _databaseVersion = 7;
+  final int _databaseVersion = 8;
 
   // Tabelle
   final String tableApiari = 'apiari';
@@ -139,6 +139,7 @@ class DatabaseHelper {
         numero_celle_reali INTEGER NOT NULL,
         regina_sostituita INTEGER NOT NULL,
         telaini_config TEXT,
+        peso_kg REAL,
         sync_status TEXT NOT NULL,
         last_updated INTEGER NOT NULL,
         FOREIGN KEY (colonia_id) REFERENCES $tableColonie(id) ON DELETE SET NULL,
@@ -443,6 +444,17 @@ class DatabaseHelper {
         } catch (_) {
           // colonna già presente: ignora
         }
+      }
+    }
+    if (oldVersion < 8) {
+      // Peso dell'arnia nel controllo (facoltativo, kg). Il server lo invia
+      // come stringa decimale: con affinita' REAL SQLite lo salva come numero.
+      try {
+        await db.execute(
+          'ALTER TABLE $tableControlli ADD COLUMN peso_kg REAL;'
+        );
+      } catch (_) {
+        // colonna già presente: ignora
       }
     }
   }
