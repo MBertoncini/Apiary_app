@@ -13,11 +13,20 @@ class MeteoStoricoService {
 
   MeteoStoricoService(this._api);
 
+  /// Attesa massima per ogni richiesta (ogni pagina, per la lista): oltre,
+  /// il widget mostra un errore con "Riprova" invece di caricare per sempre.
+  static const Duration requestTimeout = Duration(seconds: 20);
+
   String _fmt(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// Restituisce il dataset giornaliero per un apiario nel range richiesto.
-  /// Se [start]/[end] non sono passati, il backend ritorna l'ultimo anno.
+  /// Restituisce il dataset giornaliero per un apiario nel range richiesto,
+  /// ordinato per data. Se [start]/[end] non sono passati, il backend ritorna
+  /// l'ultimo anno.
+  ///
+  /// L'endpoint e' paginato (20 righe per pagina, dalla data piu' vecchia):
+  /// leggere solo la prima pagina mostrava i 20 giorni piu' vecchi del
+  /// periodo e mai quelli recenti. Qui si seguono tutte le pagine.
   Future<List<MeteoGiornaliero>> getMeteoGiornaliero(
     int apiarioId, {
     DateTime? start,
@@ -29,13 +38,14 @@ class MeteoStoricoService {
     if (end != null) params.add('end=${_fmt(end)}');
     final fullUrl = params.isEmpty ? url : '$url?${params.join('&')}';
 
-    final response = await _api.get(fullUrl);
-    final List<dynamic> rows = response is Map && response.containsKey('results')
-        ? response['results'] as List<dynamic>
-        : (response as List<dynamic>);
-    return rows
-        .map((j) => MeteoGiornaliero.fromJson(j as Map<String, dynamic>))
-        .toList();
+    final rows = await _api.getAll(fullUrl, timeout: requestTimeout);
+    final perData = <DateTime, MeteoGiornaliero>{};
+    for (final j in rows) {
+      if (j is! Map<String, dynamic>) continue;
+      final r = MeteoGiornaliero.tryFromJson(j);
+      if (r != null) perData[r.data] = r;
+    }
+    return perData.values.toList()..sort((a, b) => a.data.compareTo(b.data));
   }
 
   /// Aggregati statistici sul range richiesto.
@@ -50,7 +60,7 @@ class MeteoStoricoService {
     if (end != null) params.add('end=${_fmt(end)}');
     final fullUrl = params.isEmpty ? url : '$url?${params.join('&')}';
 
-    final response = await _api.get(fullUrl);
+    final response = await _api.get(fullUrl, timeout: requestTimeout);
     return MeteoStats.fromJson(response as Map<String, dynamic>);
   }
 

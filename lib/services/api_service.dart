@@ -166,12 +166,16 @@ class ApiService {
     }
   }
 
-  // GET request
-  Future<dynamic> get(String endpoint) async {
+  // GET request.
+  // [timeout] (facoltativo) limita l'attesa di ogni richiesta HTTP: senza,
+  // un server o una rete che non rispondono lasciano il chiamante in attesa
+  // per sempre. Allo scadere lancia [TimeoutException].
+  Future<dynamic> get(String endpoint, {Duration? timeout}) async {
     final uri = Uri.parse(_buildUrl(endpoint));
-    final response = await _executeWithRetry(
-      (headers) => http.get(uri, headers: headers),
-    );
+    final response = await _executeWithRetry((headers) {
+      final req = http.get(uri, headers: headers);
+      return timeout == null ? req : req.timeout(timeout);
+    });
     return _handleResponse(response);
   }
 
@@ -180,13 +184,14 @@ class ApiService {
   // collezioni grandi (melari, controlli, smielature) appaiono troncate —
   // sintomo: aggiungere un nuovo elemento "fa sparire" un altro che era
   // semplicemente fuori dalla finestra dei primi 20.
-  Future<List<dynamic>> getAll(String endpoint) async {
+  // [timeout] vale per ogni pagina, non per l'intera lista.
+  Future<List<dynamic>> getAll(String endpoint, {Duration? timeout}) async {
     final all = <dynamic>[];
     String? next = endpoint;
     var safety = 0;
     while (next != null) {
       if (++safety > 200) break; // hard cap a ~4000 record
-      final res = await get(next);
+      final res = await get(next, timeout: timeout);
       if (res is List) {
         all.addAll(res);
         return all; // endpoint non paginato

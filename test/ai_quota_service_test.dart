@@ -21,7 +21,7 @@ class _FakeApi extends ApiService {
   final List<String> posts = [];
 
   @override
-  Future<dynamic> get(String endpoint) async {
+  Future<dynamic> get(String endpoint, {Duration? timeout}) async {
     if (endpoint == ApiConstants.aiQuotaUrl) return quota;
     throw StateError('GET inatteso: $endpoint');
   }

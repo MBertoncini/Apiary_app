@@ -2555,6 +2555,12 @@ class StringsEn extends AppStrings {
       'Growing Degree Days (GDD) measure accumulated heat above a base temperature (10 °C). '
       'A higher GDD means more warmth available for bee activity, plant flowering and nectar production. '
       'The chart shows the cumulative GDD since the start of the selected period.';
+  @override String get meteoStoricoErrorRete =>
+      'The server is not responding or you are offline. Try again shortly.';
+  @override String meteoStoricoDatiFinoAl(String data) =>
+      'Data available up to $data';
+  @override String weatherDatiNonAggiornati(String quando) =>
+      'Weather not up to date, last update: $quando';
 
   // ── QR code ──
   @override String get qrUnsupportedEntity => 'Entity type not supported for QR generation';

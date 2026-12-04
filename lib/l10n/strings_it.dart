@@ -2518,6 +2518,12 @@ class StringsIt extends AppStrings {
       'I Gradi Giorno di Sviluppo (GDD) misurano il calore accumulato sopra una temperatura base (10 °C). '
       'Un valore GDD elevato indica più calore disponibile per l\'attività delle api, la fioritura delle piante e la produzione di nettare. '
       'Il grafico mostra il GDD cumulato dall\'inizio del periodo selezionato.';
+  @override String get meteoStoricoErrorRete =>
+      'Il server non risponde o manca la connessione. Riprova tra poco.';
+  @override String meteoStoricoDatiFinoAl(String data) =>
+      'Dati disponibili fino al $data';
+  @override String weatherDatiNonAggiornati(String quando) =>
+      'Meteo non aggiornato, ultimo aggiornamento: $quando';
 
   // ── QR code ──
   @override String get qrUnsupportedEntity => 'Tipo di entità non supportato per la generazione QR';
