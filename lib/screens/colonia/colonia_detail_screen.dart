@@ -11,6 +11,7 @@ import '../../models/controllo_arnia.dart';
 import '../../models/colony_risk_prediction.dart';
 import '../../models/production_prediction.dart';
 import '../../widgets/skeleton_widgets.dart';
+import '../../utils/peso_arnia.dart';
 import 'colonia_form_screen.dart';
 
 /// Schermata di dettaglio di una singola colonia.
@@ -275,6 +276,11 @@ class _ColoniaDetailScreenState extends State<ColoniaDetailScreen>
                   itemCount: _controlli.length,
                   itemBuilder: (ctx, i) {
                     final ctrl = _controlli[i];
+                    final peso = PesoArnia.perVisualizzazione(
+                      ctrl.pesoKg,
+                      ctrl.pesoDifferenzaKg,
+                      separatore: s.controlloPesoSeparatoreDecimale,
+                    );
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor:
@@ -288,7 +294,8 @@ class _ColoniaDetailScreenState extends State<ColoniaDetailScreen>
                       title: Text(ctrl.data),
                       subtitle: Text(
                         s.coloniaControlloSubtitle(ctrl.telainiScorte, ctrl.telainiCovata) +
-                        (ctrl.sciamatura ? s.coloniaControlloSciamatura : ''),
+                        (ctrl.sciamatura ? s.coloniaControlloSciamatura : '') +
+                        (peso != null ? ' · $peso' : ''),
                       ),
                       trailing: ctrl.presenzaRegina
                           ? const Icon(Icons.emoji_nature, color: Colors.amber, size: 16)

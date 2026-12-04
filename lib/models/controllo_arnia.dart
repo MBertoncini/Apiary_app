@@ -1,3 +1,5 @@
+import '../utils/peso_arnia.dart';
+
 class ControlloArnia {
   final int id;
   /// ID della colonia ispezionata (FK primario post-refactor).
@@ -26,6 +28,10 @@ class ControlloArnia {
   final int numeroCelleReali;
   final bool reginaSostituita;
   final String? telainiConfig;
+  /// Peso dell'arnia in kg (facoltativo).
+  final double? pesoKg;
+  /// Differenza dal controllo precedente con peso, calcolata dal server.
+  final double? pesoDifferenzaKg;
 
   ControlloArnia({
     required this.id,
@@ -53,6 +59,8 @@ class ControlloArnia {
     required this.numeroCelleReali,
     required this.reginaSostituita,
     this.telainiConfig,
+    this.pesoKg,
+    this.pesoDifferenzaKg,
   });
   
   factory ControlloArnia.fromJson(Map<String, dynamic> json) {
@@ -82,6 +90,8 @@ class ControlloArnia {
       numeroCelleReali: json['numero_celle_reali'] ?? 0,
       reginaSostituita: json['regina_sostituita'] ?? false,
       telainiConfig: json['telaini_config'] as String?,
+      pesoKg: PesoArnia.kg(json['peso_kg']),
+      pesoDifferenzaKg: PesoArnia.kg(json['peso_differenza_kg']),
     );
   }
   
@@ -112,6 +122,8 @@ class ControlloArnia {
       'numero_celle_reali': numeroCelleReali,
       'regina_sostituita': reginaSostituita,
       'telaini_config': telainiConfig,
+      'peso_kg': pesoKg,
+      'peso_differenza_kg': pesoDifferenzaKg,
     };
   }
 }

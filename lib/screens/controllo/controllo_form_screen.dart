@@ -1244,6 +1244,11 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     final sciamatura = (lc['sciamatura'] as bool?) ?? false;
     final problemiSanitari = (lc['problemi_sanitari'] as bool?) ?? false;
     final note = (lc['note'] as String?)?.isNotEmpty == true ? lc['note'] as String : null;
+    final peso = PesoArnia.perVisualizzazione(
+      lc['peso_kg'],
+      lc['peso_differenza_kg'],
+      separatore: _s.controlloPesoSeparatoreDecimale,
+    );
 
     // Conta tipi dalla config
     List<String> prevConfig = List.filled(10, 'vuoto');
@@ -1319,6 +1324,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
                     if (prevFoglioCereo > 0) _buildMiniChip(_s.controlloFormFoglioCereoCount(prevFoglioCereo), Colors.yellow.shade700),
                     if (prevTrappolaVarroa > 0) _buildMiniChip(_s.controlloFormTrappolaVarroaCount(prevTrappolaVarroa), const Color(0xFF6D4C41)),
                     if (prevGabbiaRegina > 0) _buildMiniChip(_s.controlloFormGabbiaReginaCount(prevGabbiaRegina), const Color(0xFF7E57C2)),
+                    if (peso != null) _buildMiniChip(peso, Colors.brown),
                   ],
                 ),
                 const SizedBox(height: 8),

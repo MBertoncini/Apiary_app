@@ -1639,6 +1639,8 @@ class StringsEn extends AppStrings {
   @override String get controlloFormLblPesoArnia => 'Hive weight (kg)';
   @override String get controlloFormHelperPesoArnia => 'Optional';
   @override String get controlloFormErrPesoArnia => 'Enter a weight from 0 to 9999.99 kg';
+  @override String get controlloPesoSeparatoreDecimale => '.';
+  @override String get controlloPesoTooltip => 'Hive weight (in brackets the change since the previous weighed inspection)';
   @override String get controlloFormSectionTelaini => 'Frame Configuration';
   @override String get controlloFormTelainiCovata => 'Brood';
   @override String get controlloFormTelainiScorte => 'Honey';

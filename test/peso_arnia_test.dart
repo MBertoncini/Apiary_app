@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:apiary_app/models/controllo_arnia.dart';
 import 'package:apiary_app/utils/peso_arnia.dart';
 
 void main() {
@@ -67,6 +68,88 @@ void main() {
       for (final v in ['0.05', '31.20', '9999.99', '100.00']) {
         expect(PesoArnia.parse(PesoArnia.perCampo(v)), double.parse(v));
       }
+    });
+  });
+
+  group('PesoArnia.perVisualizzazione', () {
+    test('differenza positiva (stringhe del server)', () {
+      expect(PesoArnia.perVisualizzazione('32.40', '1.20'), '32,4 kg (+1,2)');
+      expect(PesoArnia.perVisualizzazione('32.45', '0.05'), '32,45 kg (+0,05)');
+    });
+
+    test('differenza negativa', () {
+      expect(PesoArnia.perVisualizzazione('30.00', '-2.40'), '30 kg (-2,4)');
+      expect(PesoArnia.perVisualizzazione('29.99', '-0.01'), '29,99 kg (-0,01)');
+    });
+
+    test('differenza zero, senza segno', () {
+      expect(PesoArnia.perVisualizzazione('31.00', '0.00'), '31 kg (0)');
+      expect(PesoArnia.perVisualizzazione(31.0, 0), '31 kg (0)');
+      // Residui di virgola mobile sotto il centesimo contano come zero.
+      expect(PesoArnia.perVisualizzazione(31.0, -0.001), '31 kg (0)');
+    });
+
+    test('differenza null o non numerica: solo il peso', () {
+      expect(PesoArnia.perVisualizzazione('32.40', null), '32,4 kg');
+      expect(PesoArnia.perVisualizzazione('32.40', ''), '32,4 kg');
+      expect(PesoArnia.perVisualizzazione('32.40', 'NaN'), '32,4 kg');
+    });
+
+    test('peso null: non si mostra nulla, anche con una differenza', () {
+      expect(PesoArnia.perVisualizzazione(null, null), isNull);
+      expect(PesoArnia.perVisualizzazione(null, '1.20'), isNull);
+      expect(PesoArnia.perVisualizzazione('', null), isNull);
+      expect(PesoArnia.perVisualizzazione('non numerico', '1.00'), isNull);
+    });
+
+    test('numeri della cache SQLite e separatore inglese', () {
+      expect(PesoArnia.perVisualizzazione(32.4, 1.2), '32,4 kg (+1,2)');
+      expect(PesoArnia.perVisualizzazione(32.4, -1.2, separatore: '.'),
+          '32.4 kg (-1.2)');
+      expect(PesoArnia.perVisualizzazione(0.0, null), '0 kg');
+    });
+  });
+
+  group('ControlloArnia (elenco della colonia)', () {
+    Map<String, dynamic> json(Object? peso, Object? diff) => {
+          'id': 1, 'data': '2026-11-20', 'utente': 1,
+          'utente_username': 'prova', 'telaini_scorte': 3,
+          'telaini_covata': 4, 'peso_kg': peso, 'peso_differenza_kg': diff,
+        };
+
+    test('legge peso e differenza dal server e dalla cache', () {
+      final server = ControlloArnia.fromJson(json('32.40', '-1.20'));
+      expect(server.pesoKg, 32.4);
+      expect(server.pesoDifferenzaKg, -1.2);
+      expect(
+          PesoArnia.perVisualizzazione(server.pesoKg, server.pesoDifferenzaKg),
+          '32,4 kg (-1,2)');
+
+      final cache = ControlloArnia.fromJson(json(30.0, 0.0));
+      expect(PesoArnia.perVisualizzazione(cache.pesoKg, cache.pesoDifferenzaKg),
+          '30 kg (0)');
+    });
+
+    test('senza peso (anche campi assenti di un server vecchio)', () {
+      final senza = ControlloArnia.fromJson(json(null, null));
+      expect(senza.pesoKg, isNull);
+      expect(senza.pesoDifferenzaKg, isNull);
+      final vecchio = ControlloArnia.fromJson(
+          json(null, null)..remove('peso_kg')..remove('peso_differenza_kg'));
+      expect(PesoArnia.perVisualizzazione(
+              vecchio.pesoKg, vecchio.pesoDifferenzaKg),
+          isNull);
+    });
+  });
+
+  group('PesoArnia.kg', () {
+    test('stringa, numero, null, testo non numerico', () {
+      expect(PesoArnia.kg('1.20'), 1.2);
+      expect(PesoArnia.kg('-2.40'), -2.4);
+      expect(PesoArnia.kg(3), 3.0);
+      expect(PesoArnia.kg(null), isNull);
+      expect(PesoArnia.kg('x'), isNull);
+      expect(PesoArnia.kg('Infinity'), isNull);
     });
   });
 }

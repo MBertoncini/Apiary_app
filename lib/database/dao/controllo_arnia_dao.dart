@@ -50,6 +50,13 @@ class ControlloArniaDao {
       d['colonia_id'] = d['colonia'];
     }
 
+    // La differenza di peso la calcola il server: se cambiano peso o data
+    // quella in cache non vale piu' e torna dal server alla prossima sync.
+    if ((d.containsKey('peso_kg') || d.containsKey('data')) &&
+        !d.containsKey('peso_differenza_kg')) {
+      d['peso_differenza_kg'] = null;
+    }
+
     // Aggiorna lo stato di sincronizzazione e il timestamp
     d['sync_status'] = 'pending';
     d['last_updated'] = DateTime.now().millisecondsSinceEpoch;
