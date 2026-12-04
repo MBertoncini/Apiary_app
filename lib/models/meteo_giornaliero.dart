@@ -65,10 +65,19 @@ class MeteoGiornaliero {
     return int.tryParse(v.toString());
   }
 
+  /// Come [MeteoGiornaliero.fromJson], ma restituisce null per una riga senza
+  /// data valida invece di lanciare: una riga rovinata non deve far sparire
+  /// tutto il grafico.
+  static MeteoGiornaliero? tryFromJson(Map<String, dynamic> json) {
+    final data = json['data'];
+    if (data is! String || DateTime.tryParse(data) == null) return null;
+    return MeteoGiornaliero.fromJson(json);
+  }
+
   factory MeteoGiornaliero.fromJson(Map<String, dynamic> json) {
     return MeteoGiornaliero(
-      id: json['id'] as int,
-      apiario: json['apiario'] as int,
+      id: _asInt(json['id']) ?? 0,
+      apiario: _asInt(json['apiario']) ?? 0,
       data: DateTime.parse(json['data'] as String),
       tempMin: _asDouble(json['temp_min']),
       tempMax: _asDouble(json['temp_max']),
@@ -83,8 +92,8 @@ class MeteoGiornaliero {
       radiazioneMj: _asDouble(json['radiazione_mj']),
       gddBase10: _asDouble(json['gdd_base10']),
       weatherCodeDominante: _asInt(json['weather_code_dominante']),
-      source: (json['source'] as String?) ?? 'archive',
-      updatedAt: json['updated_at'] != null
+      source: json['source'] is String ? json['source'] as String : 'archive',
+      updatedAt: json['updated_at'] is String
           ? DateTime.tryParse(json['updated_at'] as String)
           : null,
     );
@@ -127,6 +136,54 @@ class MeteoStats {
     if (v == null) return null;
     if (v is num) return v.toDouble();
     return double.tryParse(v.toString());
+  }
+
+  /// Stessi aggregati dell'endpoint `/meteo-giornaliero/stats/` calcolati
+  /// sulle righe gia' scaricate: medie e somme ignorano i valori null e sono
+  /// null se mancano tutti. Evita una seconda richiesta che, se falliva,
+  /// faceva sparire anche i grafici.
+  factory MeteoStats.fromRows(
+    List<MeteoGiornaliero> rows, {
+    required DateTime start,
+    required DateTime end,
+  }) {
+    List<double> vals(double? Function(MeteoGiornaliero) f) =>
+        [for (final r in rows) if (f(r) != null) f(r)!];
+    double? sum(double? Function(MeteoGiornaliero) f) {
+      final v = vals(f);
+      return v.isEmpty ? null : v.fold<double>(0, (a, b) => a + b);
+    }
+
+    double? avg(double? Function(MeteoGiornaliero) f) {
+      final v = vals(f);
+      return v.isEmpty ? null : sum(f)! / v.length;
+    }
+
+    double? minOf(double? Function(MeteoGiornaliero) f) {
+      final v = vals(f);
+      return v.isEmpty ? null : v.reduce((a, b) => a < b ? a : b);
+    }
+
+    double? maxOf(double? Function(MeteoGiornaliero) f) {
+      final v = vals(f);
+      return v.isEmpty ? null : v.reduce((a, b) => a > b ? a : b);
+    }
+
+    return MeteoStats(
+      start: start,
+      end: end,
+      giorni: rows.length,
+      tempMin: minOf((r) => r.tempMin),
+      tempMax: maxOf((r) => r.tempMax),
+      tempMedia: avg((r) => r.tempMean),
+      precipTotale: sum((r) => r.precipMm),
+      precipHoursTotale: sum((r) => r.precipHours),
+      umiditaMedia: avg((r) => r.umiditaMedia),
+      ventoMedio: avg((r) => r.ventoMedio),
+      oreSoleTotale: sum((r) => r.oreSole),
+      radiazioneTotale: sum((r) => r.radiazioneMj),
+      gddCumulato: sum((r) => r.gddBase10),
+    );
   }
 
   factory MeteoStats.fromJson(Map<String, dynamic> json) {

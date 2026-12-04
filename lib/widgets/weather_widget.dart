@@ -26,6 +26,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   MeteoData? _data;
   bool _isLoading = true;
   String? _error;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -33,13 +34,25 @@ class _WeatherWidgetState extends State<WeatherWidget> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant WeatherWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.latitude != widget.latitude ||
+        oldWidget.longitude != widget.longitude) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
+    // Scarta le risposte di richieste superate (coordinate cambiate o
+    // "Riprova" premuto di nuovo mentre si caricava).
+    final requestId = ++_requestId;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     final data = await _meteoService.fetchMeteo(widget.latitude, widget.longitude);
-    if (!mounted) return;
+    if (!mounted || requestId != _requestId) return;
     if (data == null) {
       setState(() {
         _error = 'error';
@@ -90,10 +103,33 @@ class _WeatherWidgetState extends State<WeatherWidget> {
     }
 
     final cur = _data!.current;
+    String fmt(double? v, int decimals, String suffix) =>
+        v == null ? '-' : '${v.toStringAsFixed(decimals)}$suffix';
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_data!.stale)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_outlined,
+                    size: 16, color: Colors.orange),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    s.weatherDatiNonAggiornati(
+                        DateFormat('dd/MM HH:mm').format(_data!.fetchedAt)),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: ThemeConstants.textSecondaryColor),
+                  ),
+                ),
+                TextButton(onPressed: _load, child: Text(s.btnRetry)),
+              ],
+            ),
+          ),
         // ── Meteo attuale ──────────────────────────────────────────
         Card(
           child: Padding(
@@ -161,13 +197,14 @@ class _WeatherWidgetState extends State<WeatherWidget> {
                             MeteoService.descriptionFromCode(cur.weatherCode, isDay: cur.isDay),
                             style: const TextStyle(fontSize: 15),
                           ),
-                          Text(
-                            s.weatherFeelsLike(cur.apparentTemperature.toStringAsFixed(1)),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: ThemeConstants.textSecondaryColor,
+                          if (cur.apparentTemperature != null)
+                            Text(
+                              s.weatherFeelsLike(cur.apparentTemperature!.toStringAsFixed(1)),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: ThemeConstants.textSecondaryColor,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -182,16 +219,16 @@ class _WeatherWidgetState extends State<WeatherWidget> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _detailCol(s.weatherHumidity, '${cur.humidity.toStringAsFixed(0)}%',
+                    _detailCol(s.weatherHumidity, fmt(cur.humidity, 0, '%'),
                         Icons.water_drop, Colors.blue),
                     _detailCol(s.weatherWind,
-                        '${cur.windSpeed.toStringAsFixed(1)} km/h',
+                        fmt(cur.windSpeed, 1, ' km/h'),
                         Icons.air, Colors.blueGrey),
                     _detailCol(s.weatherRain,
-                        '${cur.precipitation.toStringAsFixed(1)} mm',
+                        fmt(cur.precipitation, 1, ' mm'),
                         Icons.umbrella, Colors.indigo),
                     _detailCol(s.weatherPressure,
-                        '${cur.pressure.toStringAsFixed(0)} hPa',
+                        fmt(cur.pressure, 0, ' hPa'),
                         Icons.compress, Colors.purple),
                   ],
                 ),

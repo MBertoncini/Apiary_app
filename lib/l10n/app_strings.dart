@@ -2504,6 +2504,9 @@ abstract class AppStrings {
   String get meteoStoricoTempMin;
   String get meteoStoricoTempMax;
   String get meteoStoricoGddInfo;
+  String get meteoStoricoErrorRete;
+  String meteoStoricoDatiFinoAl(String data);
+  String weatherDatiNonAggiornati(String quando);
 
   // ── QR code ──
   String get qrUnsupportedEntity;

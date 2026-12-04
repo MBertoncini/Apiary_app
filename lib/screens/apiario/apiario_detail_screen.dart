@@ -280,8 +280,10 @@ class _ApiarioDetailScreenState extends State<ApiarioDetailScreen> with SingleTi
   Widget _buildMeteoTab() {
     if (_apiario == null) return const SizedBox.shrink();
 
-    final lat = _apiario!['latitudine'];
-    final lon = _apiario!['longitudine'];
+    // Coordinate non numeriche (es. stringa vuota) contano come mancanti,
+    // invece di far fallire double.parse e la costruzione della scheda.
+    final lat = double.tryParse('${_apiario!['latitudine']}');
+    final lon = double.tryParse('${_apiario!['longitudine']}');
     final nome = _apiario!['nome'] ?? 'Apiario';
 
     // Monitoraggio meteo disabilitato
@@ -337,8 +339,8 @@ class _ApiarioDetailScreenState extends State<ApiarioDetailScreen> with SingleTi
 
     return _MeteoTabView(
       apiarioId: widget.apiarioId,
-      latitude: double.parse(lat.toString()),
-      longitude: double.parse(lon.toString()),
+      latitude: lat,
+      longitude: lon,
       locationName: nome,
     );
   }

@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -31,8 +35,15 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
   int _rangeDays = 90;
   bool _loading = true;
   String? _error;
+  bool _erroreRete = false;
   List<MeteoGiornaliero> _rows = const [];
   MeteoStats? _stats;
+  DateTime? _end;
+
+  // Numero dell'ultima richiesta partita: le risposte di richieste superate
+  // (periodo cambiato mentre si caricava) vengono scartate, altrimenti la
+  // risposta piu' lenta sovrascrive quella del periodo selezionato.
+  int _requestId = 0;
 
   AppStrings get _s =>
       Provider.of<LanguageService>(context, listen: false).strings;
@@ -44,6 +55,8 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
   }
 
   Future<void> _load() async {
+    final requestId = ++_requestId;
+    final rangeDays = _rangeDays;
     setState(() {
       _loading = true;
       _error = null;
@@ -52,21 +65,24 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
       final api = Provider.of<ApiService>(context, listen: false);
       final service = MeteoStoricoService(api);
       final end = DateTime.now().subtract(const Duration(days: 1));
-      final start = end.subtract(Duration(days: _rangeDays - 1));
-      final results = await Future.wait([
-        service.getMeteoGiornaliero(widget.apiarioId, start: start, end: end),
-        service.getStats(widget.apiarioId, start: start, end: end),
-      ]);
-      if (!mounted) return;
+      final start = end.subtract(Duration(days: rangeDays - 1));
+      final rows = await service.getMeteoGiornaliero(widget.apiarioId,
+          start: start, end: end);
+      if (!mounted || requestId != _requestId) return;
       setState(() {
-        _rows = results[0] as List<MeteoGiornaliero>;
-        _stats = results[1] as MeteoStats;
+        _rows = rows;
+        _stats = MeteoStats.fromRows(rows, start: start, end: end);
+        _end = end;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
+      debugPrint('MeteoStoricoWidget: $e');
       setState(() {
         _error = e.toString();
+        _erroreRete = e is TimeoutException ||
+            e is SocketException ||
+            e is http.ClientException;
         _loading = false;
       });
     }
@@ -97,6 +113,7 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
           else if (_rows.isEmpty)
             _emptyBox()
           else ...[
+            if (_datiIndietro()) _datiFinoAlNote(),
             _statsCard(),
             const SizedBox(height: 16),
             _chartCard(_s.meteoStoricoChartTemperatura, _temperatureChart()),
@@ -138,7 +155,8 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
           children: [
             const Icon(Icons.cloud_off_outlined, size: 56, color: Colors.grey),
             const SizedBox(height: 12),
-            Text(_s.meteoStoricoError,
+            Text(_erroreRete ? _s.meteoStoricoErrorRete : _s.meteoStoricoError,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                     color: ThemeConstants.textSecondaryColor)),
             const SizedBox(height: 12),
@@ -161,6 +179,37 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
             textAlign: TextAlign.center,
             style:
                 const TextStyle(color: ThemeConstants.textSecondaryColor)),
+      ),
+    );
+  }
+
+  /// True se l'ultimo giorno ricevuto e' indietro di 3 o piu' giorni rispetto
+  /// alla fine del periodo (raccolta notturna del server non eseguita).
+  bool _datiIndietro() {
+    final end = _end;
+    if (end == null || _rows.isEmpty) return false;
+    final endDay = DateTime(end.year, end.month, end.day);
+    final last = _rows.last.data;
+    final lastDay = DateTime(last.year, last.month, last.day);
+    return endDay.difference(lastDay).inDays >= 3;
+  }
+
+  Widget _datiFinoAlNote() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, size: 16, color: Colors.orange),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _s.meteoStoricoDatiFinoAl(
+                  DateFormat('dd/MM/yyyy').format(_rows.last.data)),
+              style: const TextStyle(
+                  fontSize: 12, color: ThemeConstants.textSecondaryColor),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -260,15 +309,16 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
   // Grafici
   // ────────────────────────────────────────────────────────────────────
 
-  double _x(MeteoGiornaliero r) =>
-      r.data.difference(_rows.first.data).inDays.toDouble();
-
+  // Tutti i grafici usano come x l'indice della riga, come le etichette
+  // delle date (_datesTitlesData): prima la temperatura usava i giorni dal
+  // primo dato e, con giorni mancanti, le date sotto il grafico erano sfasate.
   Widget _temperatureChart() {
     final minSpots = <FlSpot>[];
     final maxSpots = <FlSpot>[];
-    for (final r in _rows) {
-      if (r.tempMin != null) minSpots.add(FlSpot(_x(r), r.tempMin!));
-      if (r.tempMax != null) maxSpots.add(FlSpot(_x(r), r.tempMax!));
+    for (int i = 0; i < _rows.length; i++) {
+      final r = _rows[i];
+      if (r.tempMin != null) minSpots.add(FlSpot(i.toDouble(), r.tempMin!));
+      if (r.tempMax != null) maxSpots.add(FlSpot(i.toDouble(), r.tempMax!));
     }
     if (minSpots.isEmpty && maxSpots.isEmpty) {
       return Center(child: Text(_s.meteoStoricoEmpty));
@@ -326,7 +376,7 @@ class _MeteoStoricoWidgetState extends State<MeteoStoricoWidget> {
         BarChartRodData(
           toY: v,
           color: Colors.indigo,
-          width: _rangeDays > 60 ? 1 : 4,
+          width: _rows.length > 60 ? 1 : 4,
         ),
       ]));
     }
