@@ -22,6 +22,12 @@ class ControlloArniaDao {
     return m;
   }
 
+  /// Salva un controllo creato sul telefono e non ancora inviato al server.
+  ///
+  /// Senza `id` ne riceve uno locale NEGATIVO: gli id positivi sono quelli
+  /// del server, e un id positivo inventato qui verrebbe scambiato per un
+  /// controllo esistente (PUT sul controllo di qualcun altro). La sync lo
+  /// invia con POST e poi lo sostituisce con la riga del server.
   Future<int> insert(Map<String, dynamic> controlloDati) async {
     final d = Map<String, dynamic>.from(controlloDati);
     // Mappa colonia (Modello/API) -> colonia_id (SQLite)
@@ -34,13 +40,60 @@ class ControlloArniaDao {
     final filtered = Map<String, dynamic>.fromEntries(
       d.entries.where((e) => knownColumns.contains(e.key)),
     );
+    filtered['id'] ??= await _prossimoIdLocale();
     filtered['sync_status'] = 'pending';
     filtered['last_updated'] = DateTime.now().millisecondsSinceEpoch;
 
-    return await _dbHelper.insert(
+    final id = await _dbHelper.insert(
       _dbHelper.tableControlli,
       filtered,
     );
+    if (filtered['peso_kg'] != null) {
+      await _azzeraDifferenzeSuccessive(
+          filtered['arnia'], id, [filtered['data']]);
+    }
+    return id;
+  }
+
+  /// Id locale negativo mai usato prima: meno i millisecondi attuali (come le
+  /// analisi telaini), o uno meno del piu' basso gia' in cache. Non si
+  /// riusa un id di un controllo gia' sincronizzato: una schermata aperta da
+  /// prima potrebbe ancora riferirsi a quello.
+  Future<int> _prossimoIdLocale() async {
+    final db = await _dbHelper.database;
+    final r = await db
+        .rawQuery('SELECT MIN(id) AS m FROM ${_dbHelper.tableControlli}');
+    final min = (r.first['m'] as int?) ?? 0;
+    final daOrologio = -DateTime.now().millisecondsSinceEpoch;
+    return min <= daOrologio ? min - 1 : daOrologio;
+  }
+
+  /// La differenza di peso la calcola il server rispetto al controllo
+  /// precedente (per data) della stessa arnia che ha un peso. Quando un
+  /// controllo cambia peso o data offline, quella del controllo con peso che
+  /// lo segue non vale piu': si toglie dalla cache (senza toccare lo stato di
+  /// sincronizzazione) e torna giusta al prossimo aggiornamento dal server.
+  Future<void> _azzeraDifferenzeSuccessive(
+      Object? arnia, int idModificato, List<Object?> date) async {
+    if (arnia == null) return;
+    final db = await _dbHelper.database;
+    for (final data in date.whereType<String>().toSet()) {
+      final succ = await db.query(
+        _dbHelper.tableControlli,
+        columns: ['id'],
+        where: 'arnia = ? AND id != ? AND peso_kg IS NOT NULL AND data >= ?',
+        whereArgs: [arnia, idModificato, data],
+        orderBy: 'data ASC, id ASC',
+        limit: 1,
+      );
+      if (succ.isEmpty) continue;
+      await db.update(
+        _dbHelper.tableControlli,
+        {'peso_differenza_kg': null},
+        where: 'id = ?',
+        whereArgs: [succ.first['id']],
+      );
+    }
   }
 
   Future<int> update(int id, Map<String, dynamic> controlloDati) async {
@@ -50,11 +103,25 @@ class ControlloArniaDao {
       d['colonia_id'] = d['colonia'];
     }
 
+    final prima = await _dbHelper.query(_dbHelper.tableControlli,
+        where: 'id = ?', whereArgs: [id]);
+    final vecchio = prima.isEmpty ? null : prima.first;
+    double? kg(Object? v) =>
+        v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '');
+    final pesoCambiato = d.containsKey('peso_kg') &&
+        (vecchio == null || kg(vecchio['peso_kg']) != kg(d['peso_kg']));
+    final dataCambiata = d.containsKey('data') &&
+        (vecchio == null || vecchio['data'] != d['data']);
+
     // La differenza di peso la calcola il server: se cambiano peso o data
     // quella in cache non vale piu' e torna dal server alla prossima sync.
-    if ((d.containsKey('peso_kg') || d.containsKey('data')) &&
+    if ((pesoCambiato || dataCambiata) &&
         !d.containsKey('peso_differenza_kg')) {
       d['peso_differenza_kg'] = null;
+    }
+    if (vecchio != null && (pesoCambiato || dataCambiata)) {
+      await _azzeraDifferenzeSuccessive(
+          d['arnia'] ?? vecchio['arnia'], id, [vecchio['data'], d['data']]);
     }
 
     // Aggiorna lo stato di sincronizzazione e il timestamp
@@ -157,15 +224,67 @@ class ControlloArniaDao {
     return _convertFromSql(maps.first);
   }
 
+  /// Controlli creati o modificati offline e non ancora inviati, con i bool
+  /// convertiti. Le mappe sono copie modificabili (quelle di sqflite no).
   Future<List<Map<String, dynamic>>> getPendingChanges() async {
-    return await _dbHelper.getPendingChanges(_dbHelper.tableControlli);
+    final rows = await _dbHelper.getPendingChanges(_dbHelper.tableControlli);
+    return rows.map(_convertFromSql).toList();
   }
 
   Future<void> markSynced(int id) async {
     await _dbHelper.markSynced(_dbHelper.tableControlli, id);
   }
 
-  Future<void> syncFromServer(List<Map<String, dynamic>> records) async {
+  /// Registra la risposta del server alla sync della riga [idLocale]
+  /// (POST per un id negativo, PUT per uno positivo).
+  ///
+  /// Di norma la riga locale viene sostituita da quella del server, che per
+  /// un controllo nato offline ha l'id definitivo. Se pero' la riga e' stata
+  /// modificata di nuovo mentre la richiesta era in volo ([lastUpdatedInviato]
+  /// diverso), la modifica nuova resta `pending` (con l'id del server, cosi'
+  /// la prossima sync fa PUT) e non viene sovrascritta.
+  Future<void> confermaInvio(
+    int idLocale,
+    Map<String, dynamic> server, {
+    Object? lastUpdatedInviato,
+  }) async {
+    final db = await _dbHelper.database;
+    final ora = await db.query(_dbHelper.tableControlli,
+        columns: ['last_updated'], where: 'id = ?', whereArgs: [idLocale]);
+    final modificataNelFrattempo = ora.isNotEmpty &&
+        lastUpdatedInviato != null &&
+        ora.first['last_updated'] != lastUpdatedInviato;
+    if (modificataNelFrattempo) {
+      if (idLocale != server['id']) {
+        await db.update(_dbHelper.tableControlli, {'id': server['id']},
+            where: 'id = ?', whereArgs: [idLocale]);
+      }
+      return;
+    }
+    if (idLocale != server['id']) await delete(idLocale);
+    await syncFromServer([server], sovrascriviPending: true);
+  }
+
+  /// Scrive in cache i controlli ricevuti dal server.
+  ///
+  /// Le righe locali ancora `pending` (modifiche offline non inviate) non si
+  /// sovrascrivono: altrimenti un aggiornamento dal server cancellerebbe la
+  /// modifica prima che la sync riesca a inviarla. [sovrascriviPending] serve
+  /// solo per la risposta del server alla modifica stessa.
+  Future<void> syncFromServer(
+    List<Map<String, dynamic>> records, {
+    bool sovrascriviPending = false,
+  }) async {
+    if (!sovrascriviPending && records.isNotEmpty) {
+      final pendenti = (await _dbHelper.getPendingChanges(
+              _dbHelper.tableControlli))
+          .map((r) => r['id'])
+          .toSet();
+      if (pendenti.isNotEmpty) {
+        records =
+            records.where((r) => !pendenti.contains(r['id'])).toList();
+      }
+    }
     // Filter out any server fields not present in the local SQLite schema.
     // This prevents DatabaseException when the backend adds new columns before
     // the app's schema is migrated (e.g. telaini_config on schema v2).

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'dart:async';
 import '../services/api_service.dart';
+import '../services/controllo_service.dart';
 import '../constants/api_constants.dart';
 import 'database_helper.dart';
 import 'dao/apiario_dao.dart';
@@ -123,25 +124,9 @@ class SyncService {
       }
     }
     
-    // Invia controlli modificati
-    final changedControlli = await _controlloArniaDao.getPendingChanges();
-    for (final controllo in changedControlli) {
-      final controlloId = controllo['id'] as int;
-      try {
-        final controlloJson = Map<String, dynamic>.from(controllo);
-        controlloJson.remove('sync_status');
-        controlloJson.remove('last_updated');
-
-        await _apiService.put(
-          '${ApiConstants.controlliUrl}$controlloId/',
-          controlloJson
-        );
-
-        await _controlloArniaDao.markSynced(controlloId);
-      } catch (e) {
-        debugPrint('Errore sincronizzazione controllo $controlloId: $e');
-      }
-    }
+    // Invia controlli creati o modificati offline (POST per gli id locali
+    // negativi, PUT per quelli del server): una sola implementazione.
+    await ControlloService(_apiService).syncPendingControlli();
     
     // Continua con altre entità (regine, trattamenti, etc.)
   }

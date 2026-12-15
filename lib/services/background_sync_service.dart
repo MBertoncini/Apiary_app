@@ -8,6 +8,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import '../constants/app_constants.dart';
 import '../services/api_service.dart';
 import '../database/database_helper.dart';
+import '../database/dao/controllo_arnia_dao.dart';
 
 class BackgroundSyncService {
   static Future<void> initializeService() async {
@@ -255,9 +256,11 @@ Future<void> _saveDataToDatabase(Map<String, dynamic> syncData) async {
     await dbHelper.batchInsertOrUpdate(dbHelper.tableArnie, syncData['arnie']);
   }
   
-  // Salva controlli
+  // Salva controlli (senza sovrascrivere quelli modificati offline e non
+  // ancora inviati)
   if (syncData.containsKey('controlli')) {
-    await dbHelper.batchInsertOrUpdate(dbHelper.tableControlli, syncData['controlli']);
+    await ControlloArniaDao().syncFromServer(
+        List<Map<String, dynamic>>.from(syncData['controlli']));
   }
   
   // Salva regine
