@@ -7,37 +7,100 @@ import '../constants/api_constants.dart';
 import '../constants/app_constants.dart';
 import '../utils/navigator_key.dart';
 import 'auth_token_provider.dart';
+import 'session_token_store.dart';
 
-/// AuthTokenProvider basato su token statici, usato dal background sync service.
+/// AuthTokenProvider basato su token letti dallo storage, usato dal
+/// background sync service (altro isolate, senza AuthService).
+///
+/// Il server ruota il refresh token a ogni rinnovo e mette in blacklist quello
+/// usato: i token nuovi vanno salvati nello stesso storage dell'app in primo
+/// piano ([SessionTokenStore]), altrimenti al rinnovo successivo l'app usa un
+/// refresh token in blacklist e l'utente torna al login.
 class _StaticTokenProvider implements AuthTokenProvider {
   String? _token;
-  final String? _refreshToken;
 
-  _StaticTokenProvider(this._token, this._refreshToken);
+  // Un solo rinnovo alla volta: richieste parallele condividono il risultato.
+  Future<bool>? _refreshFuture;
+
+  // true solo se il server ha rifiutato il refresh token (401); un errore di
+  // rete o del server non significa che la sessione sia scaduta.
+  bool _rejected = false;
+
+  _StaticTokenProvider(this._token);
 
   @override
   Future<String?> getToken() async => _token;
 
   @override
-  Future<bool> refreshToken() async {
-    if (_refreshToken == null) return false;
+  Future<bool> refreshToken() {
+    return _refreshFuture ??=
+        _doRefreshToken().whenComplete(() => _refreshFuture = null);
+  }
+
+  Future<bool> _doRefreshToken() async {
+    _rejected = false;
     try {
+      // L'app in primo piano puo' aver gia' ruotato i token: parti sempre dal
+      // refresh token salvato piu' recente.
+      final stored = await SessionTokenStore.read();
+      if (stored.refresh == null) {
+        // Nessuna sessione salvata (logout fatto dall'app): non rinnovare e
+        // non riscrivere token che l'utente ha chiuso.
+        _rejected = true;
+        return false;
+      }
+      final used = stored.refresh!;
+
       final response = await http.post(
         Uri.parse(ApiConstants.tokenRefreshUrl),
-        body: {'refresh': _refreshToken},
-      );
+        body: {'refresh': used},
+      ).timeout(const Duration(seconds: 15));
+
       if (response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes));
-        _token = data['access'];
+        final access = data is Map ? data['access'] : null;
+        if (access is! String) return false;
+        final rotated = data['refresh'];
+        final newRefresh = rotated is String ? rotated : used;
+
+        // Logout fatto dall'app mentre il rinnovo era in corso: non
+        // ripristinare la sessione.
+        final now = await SessionTokenStore.read();
+        if (now.refresh == null) {
+          _rejected = true;
+          return false;
+        }
+
+        _token = access;
+        await SessionTokenStore.save(access: access, refresh: newRefresh);
         return true;
       }
-    } catch (_) {}
+
+      if (response.statusCode == 401) {
+        // Rinnovo concorrente: l'app in primo piano ha ruotato lo stesso
+        // refresh token un attimo prima e ha salvato la coppia nuova.
+        final now = await SessionTokenStore.read();
+        if (now.refresh != null && now.refresh != used && now.access != null) {
+          _token = now.access;
+          return true;
+        }
+        _rejected = true;
+        return false;
+      }
+
+      debugPrint('Background token refresh: HTTP ${response.statusCode}');
+    } catch (e) {
+      debugPrint('Background token refresh non riuscito: $e');
+    }
     return false;
   }
 
   @override
   Future<void> onSessionExpired() async {
-    _token = null;
+    // Mai toccare lo storage: la sessione dell'utente la chiude solo l'app in
+    // primo piano. Qui si scarta solo la copia in memoria, e solo se il server
+    // ha davvero rifiutato il token (non per un errore di rete).
+    if (_rejected) _token = null;
   }
 }
 
@@ -46,10 +109,13 @@ class ApiService {
 
   ApiService(this._authService);
 
-  /// Factory constructor per creare un ApiService a partire da token statici.
-  /// Usato dal background sync service dove non c'e' un AuthService disponibile.
-  factory ApiService.fromToken(String token, String refreshToken) {
-    return ApiService(_StaticTokenProvider(token, refreshToken));
+  /// Factory constructor per creare un ApiService a partire dal token di
+  /// accesso salvato. Usato dal background sync service dove non c'e' un
+  /// AuthService disponibile. Il refresh token non si passa: al momento del
+  /// rinnovo si rilegge dallo storage, dove puo' averlo ruotato l'app in
+  /// primo piano.
+  factory ApiService.fromToken(String? token) {
+    return ApiService(_StaticTokenProvider(token));
   }
   
   // Helper per costruire l'URL correttamente

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../constants/app_constants.dart';
 import '../services/api_service.dart';
+import '../services/session_token_store.dart';
 import '../database/database_helper.dart';
 import '../database/dao/controllo_arnia_dao.dart';
 
@@ -186,12 +187,14 @@ Future<void> _performSync(ServiceInstance service) async {
       return;
     }
 
-    // Ottieni token di autenticazione
+    // Ottieni token di autenticazione. Rilettura da disco: questo isolate ha
+    // una sua cache di SharedPreferences e l'app in primo piano puo' aver
+    // ruotato i token dall'ultimo sync.
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString(AppConstants.tokenKey);
-    final refreshToken = prefs.getString(AppConstants.refreshTokenKey);
+    final tokens = await SessionTokenStore.read();
+    final token = tokens.access;
 
-    if (token == null || refreshToken == null) {
+    if (token == null || tokens.refresh == null) {
       await _showNotification(
         id: 889,
         title: 'Sincronizzazione non riuscita',
@@ -208,7 +211,7 @@ Future<void> _performSync(ServiceInstance service) async {
     );
 
     // Crea API Service
-    final apiService = ApiService.fromToken(token, refreshToken);
+    final apiService = ApiService.fromToken(token);
 
     // Ottieni ultimo timestamp sincronizzazione
     final lastSync = prefs.getString(AppConstants.lastSyncKey);
