@@ -330,6 +330,13 @@ class ControlloService {
       final pendenti = await _controlloDao.getPendingChanges();
       if (pendenti.isEmpty || !await _isOnline()) return 0;
 
+      // Prima le modifiche (id positivi), poi i nuovi nell'ordine in cui sono
+      // stati creati: l'id locale e' meno l'ora di creazione (e quelli
+      // migrati dalle versioni vecchie sono piu' vicini a zero), quindi
+      // l'ordine decrescente e' quello di creazione. Conta per il server, che
+      // a parita' di data ordina per id (differenza di peso).
+      pendenti.sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+
       var inviati = 0;
       for (final riga in pendenti) {
         final id = riga['id'] as int;

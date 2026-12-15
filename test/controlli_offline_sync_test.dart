@@ -242,6 +242,35 @@ void main() {
       expect(await idsInCache(), [600, 601]);
     });
 
+    test('ordine di invio: modifiche, poi i nuovi nell\'ordine di creazione',
+        () async {
+      // Controllo del server modificato offline.
+      await dao.syncFromServer([_server(70, note: 'server')]);
+      await dao.update(70, {'note': 'modifica'});
+      // Controllo offline di una versione vecchia, migrato a id negativo.
+      await dao.insert({..._server(-14, note: 'migrato'), 'utente': 0}
+          .map((k, v) => MapEntry(k, v is bool ? (v ? 1 : 0) : v)));
+      final offlineSrv =
+          ControlloService(_FakeApi((r) => fail('offline')), isOnline: offline);
+      await offlineSrv.saveControllo(_form(note: 'primo'));
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await offlineSrv.saveControllo(_form(note: 'secondo'));
+
+      var prossimo = 610;
+      final api = _FakeApi((r) => r.metodo == 'PUT'
+          ? _server(70, note: r.corpo!['note'] as String)
+          : _creato(prossimo++, r.corpo!));
+      expect(await ControlloService(api, isOnline: online)
+          .syncPendingControlli(), 4);
+
+      expect(api.richieste.map((r) => '${r.metodo} ${r.corpo!['note']}'), [
+        'PUT modifica',
+        'POST migrato',
+        'POST primo',
+        'POST secondo',
+      ]);
+    });
+
     test('errore del server: la riga resta pendente e riparte dopo', () async {
       final api = _FakeApi(
           (r) => throw HttpStatusException(statusCode: 500, body: 'errore'));
