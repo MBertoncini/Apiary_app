@@ -109,7 +109,7 @@ void main() {
       'aggiunte, dati intatti', () async {
     final colonne = await db.getTableColumns(db.tableControlli);
     expect(colonne, containsAll(['peso_kg', 'peso_differenza_kg']));
-    expect(await (await db.database).getVersion(), 9);
+    expect(await (await db.database).getVersion(), 10);
 
     final vecchio = await dao.getById(1);
     expect(vecchio, isNotNull);
@@ -151,8 +151,12 @@ void main() {
     expect(PesoArnia.perVisualizzazione(riga['peso_kg'], riga['peso_differenza_kg']),
         '35 kg');
 
-    // La risposta del server la riporta.
-    await dao.syncFromServer([_dettaglio(30, peso: '35.00', differenza: '3.80')]);
+    // La risposta del server alla modifica la riporta. Un aggiornamento
+    // qualsiasi dal server invece non tocca la riga finche' e' da inviare.
+    await dao.syncFromServer([_dettaglio(30, peso: '32.40', differenza: '1.20')]);
+    expect((await dao.getById(30))!['peso_kg'], 35.0);
+    await dao.syncFromServer([_dettaglio(30, peso: '35.00', differenza: '3.80')],
+        sovrascriviPending: true);
     expect((await dao.getById(30))!['peso_differenza_kg'], 3.8);
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'package:provider/provider.dart';
 import '../../constants/theme_constants.dart';
@@ -70,6 +71,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
   Map<String, dynamic>? _arnia;
   Map<String, dynamic>? _apiario;
   late ControlloService _controlloService;
+  StreamSubscription<ConnectivityResult>? _connectivitySub;
 
   AppStrings get _s => Provider.of<LanguageService>(context, listen: false).strings;
 
@@ -158,20 +160,22 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
   
   Future<void> _checkConnectivity() async {
     var connectivityResult = await Connectivity().checkConnectivity();
+    if (!mounted) return;
     setState(() {
       _isOnline = connectivityResult != ConnectivityResult.none;
     });
-    
-    // Ascolta i cambiamenti di connettività
-    Connectivity().onConnectivityChanged.listen((result) {
+
+    // Ascolta i cambiamenti di connettività (annullato in dispose)
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((result) {
+      if (!mounted) return;
       setState(() {
         _isOnline = result != ConnectivityResult.none;
       });
-      
-      // Se torniamo online, prova a sincronizzare
+
+      // Se torniamo online, invia i controlli salvati offline
       if (_isOnline) {
-        _controlloService.syncPendingControlli().then((success) {
-          if (success) {
+        _controlloService.syncPendingControlli().then((inviati) {
+          if (inviati > 0 && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(_s.controlloFormSyncOk)),
             );
@@ -1777,6 +1781,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
   
   @override
   void dispose() {
+    _connectivitySub?.cancel();
     _dataController.dispose();
     _noteController.dispose();
     _noteSciamauturaController.dispose();

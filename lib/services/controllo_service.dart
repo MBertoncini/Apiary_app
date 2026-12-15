@@ -7,15 +7,26 @@ import '../database/dao/controllo_arnia_dao.dart';
 class ControlloService {
   final ApiService _apiService;
   final ControlloArniaDao _controlloDao = ControlloArniaDao();
-  
-  ControlloService(this._apiService);
-  
+  final Future<bool> Function() _isOnline;
+
+  /// [isOnline] serve ai test; di default si chiede a connectivity_plus.
+  ControlloService(this._apiService, {Future<bool> Function()? isOnline})
+      : _isOnline = isOnline ?? _connessioneDisponibile;
+
+  static Future<bool> _connessioneDisponibile() async {
+    try {
+      final r = await Connectivity().checkConnectivity();
+      return r != ConnectivityResult.none;
+    } catch (e) {
+      debugPrint('Stato della connessione non disponibile: $e');
+      return false;
+    }
+  }
+
   // Salva un controllo (online o offline)
   Future<Map<String, dynamic>> saveControllo(Map<String, dynamic> data) async {
-    // Verifica connettività
-    var connectivityResult = await Connectivity().checkConnectivity();
-    bool isOnline = connectivityResult != ConnectivityResult.none;
-    
+    bool isOnline = await _isOnline();
+
     if (isOnline) {
       try {
         // Online - prova a salvare direttamente al server
@@ -65,18 +76,29 @@ class ControlloService {
 
   // Aggiorna un controllo esistente (online o offline)
   Future<Map<String, dynamic>> updateControllo(int id, Map<String, dynamic> data) async {
-    // Verifica connettività
-    var connectivityResult = await Connectivity().checkConnectivity();
-    bool isOnline = connectivityResult != ConnectivityResult.none;
-    
+    id = _idAttuale(id);
+    bool isOnline = await _isOnline();
+
+    if (id < 0) {
+      // Controllo creato offline e mai arrivato al server: non esiste un
+      // /controlli/<id>/ da aggiornare. Si modifica la riga locale, che la
+      // sync invia poi con POST (subito, se c'e' rete).
+      await _controlloDao.update(id, data);
+      if (isOnline) await syncPendingControlli();
+      data['id'] = id;
+      data['sync_status'] = 'pending';
+      return data;
+    }
+
     if (isOnline) {
       try {
         // Online - prova ad aggiornare sul server
         final response = await _apiService.put('${ApiConstants.controlliUrl}$id/', data);
-        
-        // Aggiorna anche localmente
-        await _controlloDao.syncFromServer([response]);
-        
+
+        // Aggiorna anche localmente (anche se la riga era in attesa di sync:
+        // questa e' la versione appena salvata sul server).
+        await _controlloDao.syncFromServer([response], sovrascriviPending: true);
+
         return response;
       } catch (e) {
         // Fallback al salvataggio offline se l'API fallisce
@@ -103,14 +125,14 @@ class ControlloService {
   
   // Ottieni un controllo per ID (locale o remoto)
   Future<Map<String, dynamic>?> getControlloById(int id) async {
+    id = _idAttuale(id);
     // Prima prova a recuperare localmente
     final localControllo = await _controlloDao.getById(id);
     
     // Verifica connettività solo se necessario
-    if (localControllo == null) {
-      var connectivityResult = await Connectivity().checkConnectivity();
-      bool isOnline = connectivityResult != ConnectivityResult.none;
-      
+    if (localControllo == null && id > 0) {
+      bool isOnline = await _isOnline();
+
       if (isOnline) {
         try {
           // Recupera dal server
@@ -150,12 +172,14 @@ class ControlloService {
     List<Map<String, dynamic>> localControlli = await _controlloDao.getByArnia(arniaId);
     debugPrint('Dati locali caricati: ${localControlli.length} controlli');
     
-    // Verifica connettività
-    var connectivityResult = await Connectivity().checkConnectivity();
-    bool isOnline = connectivityResult != ConnectivityResult.none;
-    
+    bool isOnline = await _isOnline();
+
     if (isOnline) {
       try {
+        // Prima si inviano le modifiche offline: la risposta del server le
+        // contiene gia', e quelle che non partono restano in cache.
+        await syncPendingControlli();
+
         // Recupera dal server
         final url = '${ApiConstants.arnieUrl}$arniaId/controlli/?days=$days';
         debugPrint('Chiamata API: $url');
@@ -215,6 +239,7 @@ class ControlloService {
     List<int> arniaIds, {
     int days = giorniRecenti,
   }) async {
+    await syncPendingControlli();
     final response = await _apiService.get(
         '${ApiConstants.apiariUrl}$apiarioId/controlli/?days=$days&detail=1');
     if (!_isCompleteList(response)) return false;
@@ -234,6 +259,7 @@ class ControlloService {
   Future<List<Map<String, dynamic>>> getControlliByColonia(int coloniaId) async {
     List<Map<String, dynamic>> local = await _controlloDao.getByColonia(coloniaId);
     try {
+      await syncPendingControlli();
       final response = await _apiService
           .get('${ApiConstants.colonieUrl}$coloniaId/controlli/');
       List<Map<String, dynamic>> remote = [];
@@ -263,57 +289,104 @@ class ControlloService {
 
   /// Elimina un controllo dal server e dal SQLite locale.
   /// Lancia eccezione se la chiamata API fallisce (il record rimane in SQLite).
+  /// Un controllo con id negativo esiste solo sul telefono: si elimina solo
+  /// dalla cache.
   Future<void> deleteControllo(int id) async {
-    await _apiService.delete('${ApiConstants.controlliUrl}$id/');
+    id = _idAttuale(id);
+    if (id > 0) {
+      await _apiService.delete('${ApiConstants.controlliUrl}$id/');
+    }
     await _controlloDao.delete(id);
   }
 
-  // Sincronizza manualmente i controlli in sospeso
-  Future<bool> syncPendingControlli() async {
-    // Verifica connettività
-    var connectivityResult = await Connectivity().checkConnectivity();
-    bool isOnline = connectivityResult != ConnectivityResult.none;
-    
-    if (!isOnline) {
-      return false;
-    }
-    
+  /// Sync in corso, condivisa da tutte le istanze: due chiamate ravvicinate
+  /// (schermata e ritorno della rete) non devono inviare due volte lo stesso
+  /// controllo nato offline.
+  static Future<int>? _syncInCorso;
+
+  /// Id locale negativo -> id assegnato dal server dopo la sync. Serve a una
+  /// schermata aperta prima della sync (form di modifica, elenco) che usa
+  /// ancora l'id locale, ormai sparito dalla cache.
+  static final Map<int, int> _idDalServer = {};
+
+  static int _idAttuale(int id) => id < 0 ? (_idDalServer[id] ?? id) : id;
+
+  /// Invia al server i controlli creati o modificati offline.
+  ///
+  /// - id negativo (creato offline): POST, poi la riga locale viene
+  ///   sostituita da quella del server con l'id definitivo;
+  /// - id positivo (controllo del server modificato offline): PUT su quell'id.
+  ///
+  /// Se il server risponde con un errore o la rete cade, la riga resta
+  /// `pending` e si riprova alla sync successiva. Restituisce quanti controlli
+  /// sono stati inviati. Non lancia eccezioni.
+  Future<int> syncPendingControlli() {
+    return _syncInCorso ??=
+        _inviaPendenti().whenComplete(() => _syncInCorso = null);
+  }
+
+  Future<int> _inviaPendenti() async {
     try {
-      // Ottieni i controlli in attesa di sincronizzazione
-      final pendingControlli = await _controlloDao.getPendingChanges();
-      
-      for (var controllo in pendingControlli) {
-        final id = controllo['id'];
-        
-        // Rimuovi campi specifici per il database locale
-        controllo.remove('sync_status');
-        controllo.remove('last_updated');
-        
+      final pendenti = await _controlloDao.getPendingChanges();
+      if (pendenti.isEmpty || !await _isOnline()) return 0;
+
+      var inviati = 0;
+      for (final riga in pendenti) {
+        final id = riga['id'] as int;
+        final payload = payloadPerServer(riga);
         try {
-          if (id > 0) {
-            // Se l'ID è positivo, potrebbe esistere già sul server
-            await _apiService.put('${ApiConstants.controlliUrl}$id/', controllo);
+          final response = id < 0
+              ? await _apiService.post(ApiConstants.controlliUrl, payload)
+              : await _apiService.put(
+                  '${ApiConstants.controlliUrl}$id/', payload);
+          if (response is Map && response['id'] != null) {
+            if (id < 0) _idDalServer[id] = response['id'] as int;
+            await _controlloDao.confermaInvio(
+              id,
+              Map<String, dynamic>.from(response),
+              lastUpdatedInviato: riga['last_updated'],
+            );
           } else {
-            // Altrimenti è un nuovo controllo
-            final response = await _apiService.post(ApiConstants.controlliUrl, controllo);
-            
-            // Aggiorna l'ID locale con quello del server
-            await _controlloDao.delete(id);
-            await _controlloDao.syncFromServer([response]);
+            // Senza la riga del server non si puo' aggiornare la cache, ma
+            // il controllo non va reinviato: il prossimo aggiornamento porta
+            // la versione del server (e la pulizia toglie la riga locale).
+            await _controlloDao.markSynced(id);
           }
-          
-          // Marca come sincronizzato
-          await _controlloDao.markSynced(id);
+          inviati++;
         } catch (e) {
-          debugPrint('Errore sincronizzazione controllo $id: $e');
-          // Continua con il prossimo
+          // Resta pending: si riprova alla prossima sync.
+          debugPrint('Sync controllo $id non riuscita, resta in attesa: $e');
         }
       }
-      
-      return true;
+      return inviati;
     } catch (e) {
       debugPrint('Errore generale durante la sincronizzazione: $e');
-      return false;
+      return 0;
     }
+  }
+
+  /// Campi che il form invia al server (POST e PUT /controlli/).
+  static const _campiServer = [
+    'arnia', 'data', 'telaini_scorte', 'telaini_covata', 'presenza_regina',
+    'regina_vista', 'uova_fresche', 'celle_reali', 'numero_celle_reali',
+    'regina_sostituita', 'sciamatura', 'data_sciamatura', 'note_sciamatura',
+    'problemi_sanitari', 'note_problemi', 'note', 'telaini_config',
+  ];
+
+  /// Corpo della richiesta per una riga della cache: solo i campi del form,
+  /// senza quelli locali (id, sync_status, last_updated) o calcolati dal
+  /// server (utente, apiario_nome, peso_differenza_kg, ...). I campi vuoti
+  /// si omettono, come fa il form, tranne il peso: null lo cancella.
+  @visibleForTesting
+  static Map<String, dynamic> payloadPerServer(Map<String, dynamic> riga) {
+    final p = <String, dynamic>{};
+    for (final campo in _campiServer) {
+      final v = riga[campo];
+      if (v != null) p[campo] = v;
+    }
+    final colonia = riga['colonia'] ?? riga['colonia_id'];
+    if (colonia != null) p['colonia'] = colonia;
+    p['peso_kg'] = riga['peso_kg'];
+    return p;
   }
 }

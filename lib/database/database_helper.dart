@@ -10,7 +10,7 @@ class DatabaseHelper {
 
   static Database? _database;
   final String _databaseName = "apiario_manager.db";
-  final int _databaseVersion = 9;
+  final int _databaseVersion = 10;
 
   // Tabelle
   final String tableApiari = 'apiari';
@@ -468,6 +468,22 @@ class DatabaseHelper {
       } catch (_) {
         // colonna già presente: ignora
       }
+    }
+    if (oldVersion < 10) {
+      // I controlli creati offline dalle versioni precedenti hanno un id
+      // locale POSITIVO (autoincrement), che la sync scambierebbe per l'id di
+      // un controllo del server (PUT sul controllo di un altro). Da ora gli
+      // id locali sono negativi: si spostano quelli vecchi. Si riconoscono
+      // perche' non hanno l'utente, che arriva solo dal server; quelli
+      // del server modificati offline lo hanno e restano positivi (PUT).
+      await db.execute('''
+        UPDATE $tableControlli SET id = -id
+        WHERE id > 0 AND sync_status = 'pending'
+          AND utente = 0 AND utente_username = ''
+          AND NOT EXISTS (
+            SELECT 1 FROM $tableControlli c2 WHERE c2.id = -$tableControlli.id
+          )
+      ''');
     }
   }
 
