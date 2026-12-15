@@ -10,6 +10,7 @@ import '../constants/api_constants.dart';
 import '../models/user.dart';
 import 'dart:async';
 import 'auth_token_provider.dart';
+import 'session_token_store.dart';
 import 'subscription_service.dart';
 
 // Web Client ID da google-services.json (oauth_client type 3)
@@ -415,8 +416,17 @@ class AuthService extends ChangeNotifier implements AuthTokenProvider {
 
   Future<bool> _doRefreshToken({int attempt = 1}) async {
     try {
+      // Il sync in background puo' aver gia' ruotato il refresh token (il
+      // server mette in blacklist quello usato): parti da quello salvato piu'
+      // recente, quello in memoria potrebbe non valere piu'.
+      final stored = await SessionTokenStore.read();
+      if (stored.refresh != null && stored.refresh != _refreshToken) {
+        _refreshToken = stored.refresh;
+      }
+      final usedRefreshToken = _refreshToken;
+
       final data = {
-        'refresh': _refreshToken,
+        'refresh': usedRefreshToken,
       };
 
       final response = await http.post(
@@ -439,11 +449,7 @@ class AuthService extends ChangeNotifier implements AuthTokenProvider {
         }
 
         // Salva i nuovi token PRIMA di qualsiasi altra operazione
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(AppConstants.tokenKey, _token!);
-        if (_refreshToken != null) {
-          await prefs.setString(AppConstants.refreshTokenKey, _refreshToken!);
-        }
+        await SessionTokenStore.save(access: _token!, refresh: _refreshToken);
 
         // Token refreshed successfully — mark authenticated immediately.
         // Use cached user or extract from token as fallback; fetch full
@@ -470,6 +476,14 @@ class AuthService extends ChangeNotifier implements AuthTokenProvider {
 
       // 401 from refresh endpoint means the refresh token is truly invalid/expired
       if (response.statusCode == 401) {
+        // Rinnovo concorrente col sync in background: se nel frattempo ha
+        // salvato un refresh token nuovo, riprova con quello invece di
+        // chiudere la sessione.
+        if (attempt < 3 &&
+            await _refreshTokenRotatedElsewhere(usedRefreshToken)) {
+          debugPrint('Token refresh: 401 ma token ruotato dal sync, riprovo');
+          return _doRefreshToken(attempt: attempt + 1);
+        }
         debugPrint('Token refresh: refresh token rejected (401) — logging out');
         await logout();
         return false;
@@ -519,6 +533,22 @@ class AuthService extends ChangeNotifier implements AuthTokenProvider {
     // If we get here, the refresh truly failed AND we have no cached user
     await logout();
     return false;
+  }
+
+  /// Attesa prima di rileggere lo storage dopo un 401 sul refresh: il sync in
+  /// background puo' aver ricevuto la risposta ma non aver ancora salvato.
+  @visibleForTesting
+  static Duration rotationWait = const Duration(seconds: 1);
+
+  /// true se nello storage c'e' un refresh token diverso da [used], cioe'
+  /// ruotato da un altro rinnovo (sync in background) mentre questo era in
+  /// corso.
+  Future<bool> _refreshTokenRotatedElsewhere(String? used) async {
+    bool rotated(StoredSessionTokens s) =>
+        s.refresh != null && s.refresh != used;
+    if (rotated(await SessionTokenStore.read())) return true;
+    await Future.delayed(rotationWait);
+    return rotated(await SessionTokenStore.read());
   }
 
   @override
