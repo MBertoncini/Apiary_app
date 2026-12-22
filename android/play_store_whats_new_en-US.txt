@@ -1,3 +1,4 @@
+- Hive weight chart, with supers, harvests and feedings marked.
 - Hive weight in inspections, with the change since the previous one.
 - Honey harvests: kg produced by each hive.
 - Apiary: altitude, exposure and land cover.
