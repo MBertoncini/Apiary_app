@@ -79,6 +79,13 @@ android {
             ndk {
                 debugSymbolLevel 'FULL'
             }
+            optimization {
+                keepRules {
+                    // Lo store Amazon di RevenueCat (non usato) porta un
+                    // -dontoptimize che spegnerebbe R8 per tutta l'app.
+                    ignoreFrom 'com.revenuecat.purchases:purchases-store-amazon'
+                }
+            }
         }
     }
 
