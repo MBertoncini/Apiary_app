@@ -211,20 +211,25 @@ class _TrattamentoFormScreenState extends State<TrattamentoFormScreen> {
     if (mounted) setState(() => _loadingArnie = true);
     try {
       final list = await caricaArnieApiario(_apiService, apiarioId);
-      if (mounted) setState(() => _arnieApiario = list);
-      await _loadUltimiControlli(list);
+      // Risposta arrivata dopo un cambio di apiario: le arnie del precedente
+      // non devono sostituire quelle dell'apiario scelto ora.
+      if (!mounted || _apiarioId != apiarioId) return;
+      setState(() => _arnieApiario = list);
+      await _loadUltimiControlli(list, apiarioId);
     } catch (e) {
       if (rethrowErrors) rethrow;
-      if (mounted) {
+      if (mounted && _apiarioId == apiarioId) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(_s.trattamentoFormError(e.toString()))));
       }
     } finally {
-      if (mounted) setState(() => _loadingArnie = false);
+      if (mounted && _apiarioId == apiarioId) {
+        setState(() => _loadingArnie = false);
+      }
     }
   }
 
-  Future<void> _loadUltimiControlli(List<dynamic> arnie) async {
+  Future<void> _loadUltimiControlli(List<dynamic> arnie, int apiarioId) async {
     final dao = ControlloArniaDao();
     final Map<int, Map<String, dynamic>?> map = {};
     try {
@@ -235,7 +240,9 @@ class _TrattamentoFormScreenState extends State<TrattamentoFormScreen> {
     } catch (_) {
       // Solo informativo (ultimo controllo locale): non blocca la lista arnie.
     }
-    if (mounted) setState(() => _ultimiControlli = map);
+    if (mounted && _apiarioId == apiarioId) {
+      setState(() => _ultimiControlli = map);
+    }
   }
 
   void _checkBloccoCovataRequirement() {

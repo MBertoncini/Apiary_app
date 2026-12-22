@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
@@ -127,28 +126,7 @@ class HiveFrameVisualizer extends StatelessWidget {
   // ─── costruisce la lista di 10 slot telaini (ordinati canonicamente) ──────
   List<String> _buildFrameConfig() {
     if (controllo == null) return List.filled(10, 'vuoto');
-
-    // Usa telaini_config se disponibile (JSON array da controllo_form_screen)
-    final raw = controllo!['telaini_config'];
-    if (raw != null && raw.toString().isNotEmpty) {
-      try {
-        final decoded = json.decode(raw.toString()) as List;
-        if (decoded.isNotEmpty) {
-          // La config salvata riflette le posizioni reali: non riordinare.
-          return normalizeTelaini(List<String>.from(decoded));
-        }
-      } catch (_) {}
-    }
-
-    // Fallback: genera dalla coppia scorte+covata e ordina canonicamente
-    final nScorte = (controllo!['telaini_scorte'] as num?)?.toInt() ?? 0;
-    final nCovata = (controllo!['telaini_covata'] as num?)?.toInt() ?? 0;
-    final flat = <String>[
-      for (int i = 0; i < nScorte; i++) 'scorte',
-      for (int i = 0; i < nCovata; i++) 'covata',
-    ];
-    while (flat.length < 10) flat.add('vuoto');
-    return sortTelaini(flat.sublist(0, 10));
+    return telainiDaControllo(controllo!);
   }
 
   @override

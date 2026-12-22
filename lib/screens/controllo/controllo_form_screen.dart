@@ -141,16 +141,12 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
         // Pre-popola i telaini solo in creazione: in edit i campi sono già
         // popolati dal controllo esistente.
         if (widget.controlloEsistente == null) {
-          final raw = prev?['telaini_config'];
-          if (raw != null && raw.toString().isNotEmpty) {
-            try {
-              final List<dynamic> config = json.decode(raw.toString());
-              // Rispetta la disposizione salvata nell'ultimo controllo:
-              // niente riordino automatico (c'è il pulsante "Auto ordina").
-              _telainiConfig = normalizeTelaini(List<String>.from(config));
-              _updateTelainiCounters();
-            } catch (_) {}
-          }
+          // Rispetta la disposizione salvata nell'ultimo controllo: niente
+          // riordino automatico (c'è il pulsante "Auto ordina"). Se il
+          // controllo ha solo i conteggi si parte da quelli, altrimenti il
+          // nuovo controllo verrebbe salvato con 0 covata e 0 scorte.
+          _telainiConfig = telainiDaControllo(prev!);
+          _updateTelainiCounters();
         }
       });
     } catch (e) {
@@ -213,20 +209,9 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     }
     
     // Carica configurazione dei telaini se disponibile
-    if (controllo['telaini_config'] != null && controllo['telaini_config'].isNotEmpty) {
-      try {
-        final List<dynamic> config = json.decode(controllo['telaini_config']);
-        // In edit la disposizione salvata dall'utente va mostrata com'è.
-        _telainiConfig = normalizeTelaini(List<String>.from(config));
-      } catch (e) {
-        debugPrint('Errore nel parsing della configurazione telaini: $e');
-      }
-    } else {
-      // Distribuzione di default basata sui valori di telaini_scorte e telaini_covata
-      _telainiScorte = controllo['telaini_scorte'];
-      _telainiCovata = controllo['telaini_covata'];
-      _distribuisciTelaini();
-    }
+    // (in edit la disposizione salvata dall'utente va mostrata com'è),
+    // altrimenti distribuisce i conteggi di scorte e covata.
+    _telainiConfig = telainiDaControllo(controllo);
     
     _updateTelainiCounters(); // Aggiorna i contatori basati sulla configurazione
   }
@@ -258,17 +243,6 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     }
   }
 
-  void _distribuisciTelaini() {
-    // Costruisce la lista flat e applica l'ordinamento canonico:
-    // scorte(sx) | covata(sx) | foglio_cereo | covata(dx) | scorte(dx) | nutritore | diaframma | vuoto
-    final raw = <String>[
-      for (int i = 0; i < _telainiScorte; i++) 'scorte',
-      for (int i = 0; i < _telainiCovata; i++) 'covata',
-    ];
-    while (raw.length < 10) raw.add('vuoto');
-    _telainiConfig = sortTelaini(raw.sublist(0, 10));
-  }
-  
   Future<void> _loadArnia() async {
     setState(() {
       _isLoading = true;
@@ -1255,13 +1229,7 @@ class _ControlloArniaScreenState extends State<ControlloArniaScreen> {
     );
 
     // Conta tipi dalla config
-    List<String> prevConfig = List.filled(10, 'vuoto');
-    final rawConfig = lc['telaini_config'];
-    if (rawConfig != null && rawConfig.toString().isNotEmpty) {
-      try {
-        prevConfig = List<String>.from(json.decode(rawConfig.toString()) as List);
-      } catch (_) {}
-    }
+    final prevConfig = telainiDaControllo(lc);
     final int prevCovata  = prevConfig.where((t) => t == 'covata' || t == 'misto').length;
     final int prevScorte  = prevConfig.where((t) => t == 'scorte' || t == 'misto').length;
     final int prevDiaframma = prevConfig.where((t) => t == 'diaframma').length;
