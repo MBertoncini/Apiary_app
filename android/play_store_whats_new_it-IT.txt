@@ -1,5 +1,8 @@
-- Telaino misto: nei controlli puoi segnare un telaino con covata e scorte insieme.
-- Colore personalizzato: scegliendo "Altro" come colore dell'arnia puoi impostare la tinta che vuoi.
-- Trattamenti: nel dettaglio le arnie compaiono con il loro numero, in ordine.
-- Assistente AI: con la tua chiave Gemini personale la chat non ha più il limite giornaliero del piano; contatore delle domande nelle statistiche corretto.
-- Correzioni minori.
+- Peso dell'arnia nei controlli, con la differenza dal controllo precedente.
+- Smielature: kg prodotti da ogni arnia.
+- Apiario: altitudine, esposizione e copertura del suolo.
+- I controlli fatti senza rete arrivano al sito appena torna la connessione.
+- Trattamenti: nel form compaiono tutte le arnie dell'apiario.
+- Meteo: storico completo e più affidabile.
+- Vendite e cantina sempre allineate.
+- Apertura dell'apiario più rapida.

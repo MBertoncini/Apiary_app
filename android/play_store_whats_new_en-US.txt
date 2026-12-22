@@ -1,5 +1,8 @@
-- Mixed frame: in inspections you can mark a frame holding both brood and stores.
-- Custom colour: pick "Other" as the hive colour to set any shade you like.
-- Treatments: the detail page lists hives by their number, in order.
-- AI assistant: with your own Gemini key, chat is no longer capped by the plan's daily limit; the statistics question counter is fixed.
-- Minor fixes.
+- Hive weight in inspections, with the change since the previous one.
+- Honey harvests: kg produced by each hive.
+- Apiary: altitude, exposure and land cover.
+- Inspections made offline reach the website as soon as you are back online.
+- Treatments: the form lists every hive in the apiary.
+- Weather: complete and more reliable history.
+- Sales and cellar always in step.
+- Apiaries open faster.

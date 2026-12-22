@@ -11,6 +11,22 @@ import '../../services/language_service.dart';
 // Chiave: build number (il numero dopo '+' in pubspec.yaml, es. 1.0.1+8 → 8)
 // ─────────────────────────────────────────────────────────────────────────────
 const Map<int, _ReleaseNotes> _changelog = {
+  25: _ReleaseNotes(
+    version: '1.0.7',
+    buildNumber: 25,
+    date: '22 Dicembre 2026',
+    notes: [
+      _Note('⚖️', 'Nuovo', 'Peso dell\'arnia - Nei controlli puoi annotare il peso: negli elenchi vedi anche la differenza dal controllo precedente'),
+      _Note('🍯', 'Nuovo', 'Produzione per arnia - Nel dettaglio di una smielatura trovi i kg di ogni arnia, che puoi correggere a mano'),
+      _Note('🌍', 'Nuovo', 'Ambiente dell\'apiario - Altitudine, esposizione e copertura del suolo nella scheda dell\'apiario'),
+      _Note('📡', 'Fix', 'Controlli fatti senza rete - I controlli creati o modificati offline arrivano al sito appena torna la connessione, senza essere sovrascritti'),
+      _Note('🐝', 'Fix', 'Telaini precaricati - Il nuovo controllo riprende covata e scorte dal precedente anche quando questo ha solo i conteggi'),
+      _Note('💊', 'Fix', 'Trattamenti - Nel form compaiono tutte le arnie dell\'apiario, non solo le prime 20, e sempre quelle dell\'apiario scelto'),
+      _Note('☁️', 'Fix', 'Meteo - Lo storico mostra tutti i giorni del periodo e il meteo resta leggibile anche se il servizio non risponde'),
+      _Note('🛒', 'Fix', 'Vendite e cantina - Modificando una vendita le righe non si duplicano più e i vasetti in cantina restano allineati'),
+      _Note('⚡', 'Miglioramento', 'Apertura dell\'apiario più rapida - I controlli di tutte le arnie si caricano in una sola richiesta'),
+    ],
+  ),
   24: _ReleaseNotes(
     version: '1.0.6',
     buildNumber: 24,
