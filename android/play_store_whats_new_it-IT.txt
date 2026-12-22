@@ -1,4 +1,5 @@
-- Peso dell'arnia nei controlli, con la differenza dal controllo precedente.
+- Grafico del peso dell'arnia, con melari, smielature e nutrizioni.
+- Peso dell'arnia nei controlli, con la differenza dal precedente.
 - Smielature: kg prodotti da ogni arnia.
 - Apiario: altitudine, esposizione e copertura del suolo.
 - I controlli fatti senza rete arrivano al sito appena torna la connessione.

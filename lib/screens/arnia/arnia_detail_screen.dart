@@ -29,6 +29,8 @@ import '../colonia/colonia_detail_screen.dart';
 import '../colonia/colonia_form_screen.dart';
 import '../varroa/varroa_screen.dart';
 import '../../utils/peso_arnia.dart';
+import '../../utils/peso_arnia_serie.dart';
+import '../../widgets/peso_arnia_chart.dart';
 
 class ArniaDetailScreen extends StatefulWidget {
   final int arniaId;
@@ -53,6 +55,9 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
   bool _caricandoControlliVecchi = false;
   bool _controlliVecchiCaricati = false;
   List<dynamic> _melari = [];
+  /// Servono solo a segnare gli eventi sul grafico del peso.
+  List<dynamic> _smielature = [];
+  List<dynamic> _nutrizioni = [];
   List<AnalisiTelaino> _analisiTelaini = [];
 
   late TabController _tabController;
@@ -244,6 +249,8 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
       _melari = allMelari.where((m) => (m['arnia_id'] ?? m['arnia']) == widget.arniaId).toList();
       _melari.sort((a, b) => (b['data_posizionamento'] ?? '').compareTo(a['data_posizionamento'] ?? ''));
 
+      _smielature = await storageService.getStoredData('smielature');
+
       // Carica analisi telaini (server/cache)
       try {
         final analisiService = Provider.of<AnalisiTelainoService>(context, listen: false);
@@ -284,8 +291,25 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
       final coloniaService = ColoniaService(apiService);
       final colonia = await coloniaService.getColoniaAttivaByArnia(widget.arniaId);
       if (mounted) setState(() { _coloniaAttiva = colonia; });
+      await _loadNutrizioni(apiService, colonia?.id);
     } catch (e) {
       debugPrint('Colonia attiva non caricata dal server: $e');
+    }
+  }
+
+  /// Nutrizioni della colonia, per il grafico del peso. Non hanno una cache
+  /// locale: senza rete il grafico resta senza questi eventi.
+  Future<void> _loadNutrizioni(ApiService apiService, int? coloniaId) async {
+    if (coloniaId == null) {
+      if (mounted) setState(() { _nutrizioni = []; });
+      return;
+    }
+    try {
+      final nutrizioni = await apiService
+          .getAll('${ApiConstants.alimentazioniUrl}?colonia=$coloniaId');
+      if (mounted) setState(() { _nutrizioni = nutrizioni; });
+    } catch (e) {
+      debugPrint('Nutrizioni non caricate dal server: $e');
     }
   }
 
@@ -984,12 +1008,24 @@ class _ArniaDetailScreenState extends State<ArniaDetailScreen> with SingleTicker
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: _controlli.length + 1,
+                  // Prima il grafico del peso, in fondo i controlli vecchi.
+                  itemCount: _controlli.length + 2,
                   itemBuilder: (context, index) {
-                    if (index == _controlli.length) {
+                    if (index == 0) {
+                      return PesoArniaChart(
+                        strings: s,
+                        serie: PesoArniaSerie.da(
+                          controlli: _controlli,
+                          melari: _melari,
+                          smielature: _smielature,
+                          nutrizioni: _nutrizioni,
+                        ),
+                      );
+                    }
+                    if (index == _controlli.length + 1) {
                       return _buildCaricaControlliVecchi();
                     }
-                    final controllo = _controlli[index];
+                    final controllo = _controlli[index - 1];
                     final peso = PesoArnia.perVisualizzazione(
                       controllo['peso_kg'],
                       controllo['peso_differenza_kg'],

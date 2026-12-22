@@ -1609,6 +1609,12 @@ class StringsIt extends AppStrings {
   @override String get controlloFormErrPesoArnia => 'Inserisci un peso da 0 a 9999,99 kg';
   @override String get controlloPesoSeparatoreDecimale => ',';
   @override String get controlloPesoTooltip => 'Peso arnia (tra parentesi la differenza dal controllo precedente con peso)';
+  @override String get pesoGraficoTitolo => 'Andamento del peso (kg)';
+  @override String get pesoGraficoAiuto => 'Tocca un punto per vedere peso, differenza ed eventi dalla pesata precedente.';
+  @override String get pesoGraficoMelarioAggiunto => 'Melario aggiunto';
+  @override String get pesoGraficoMelarioTolto => 'Melario tolto';
+  @override String get pesoGraficoSmielatura => 'Smielatura';
+  @override String get pesoGraficoNutrizione => 'Nutrizione';
   @override String get controlloFormSectionTelaini => 'Configurazione Telaini';
   @override String get controlloFormTelainiCovata => 'Covata';
   @override String get controlloFormTelainiScorte => 'Scorte';

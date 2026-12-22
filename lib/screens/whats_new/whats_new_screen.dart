@@ -11,6 +11,14 @@ import '../../services/language_service.dart';
 // Chiave: build number (il numero dopo '+' in pubspec.yaml, es. 1.0.1+8 → 8)
 // ─────────────────────────────────────────────────────────────────────────────
 const Map<int, _ReleaseNotes> _changelog = {
+  26: _ReleaseNotes(
+    version: '1.0.8',
+    buildNumber: 26,
+    date: '22 Dicembre 2026',
+    notes: [
+      _Note('📈', 'Nuovo', 'Grafico del peso - Nel dettaglio dell\'arnia vedi l\'andamento del peso, con melari, smielature e nutrizioni segnati sulla linea. Compare quando ci sono pesate in almeno due giorni'),
+    ],
+  ),
   25: _ReleaseNotes(
     version: '1.0.7',
     buildNumber: 25,
