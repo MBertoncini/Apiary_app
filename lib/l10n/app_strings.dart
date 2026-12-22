@@ -1674,6 +1674,12 @@ abstract class AppStrings {
   /// Separatore decimale del peso mostrato nei controlli ("," o ".").
   String get controlloPesoSeparatoreDecimale;
   String get controlloPesoTooltip;
+  String get pesoGraficoTitolo;
+  String get pesoGraficoAiuto;
+  String get pesoGraficoMelarioAggiunto;
+  String get pesoGraficoMelarioTolto;
+  String get pesoGraficoSmielatura;
+  String get pesoGraficoNutrizione;
   String get controlloFormSectionTelaini;
   String get controlloFormTelainiCovata;
   String get controlloFormTelainiScorte;
